@@ -15,10 +15,11 @@ local motdWindow
 local enterGameButton
 local clientBox
 local protocolLogin
-local motdEnabled = true
+local motdEnabled = false
 local tokenWindow
 local authErrorBox
 local hasAttemptedAuthenticator = false
+local DEFAULT_CLIENT_VERSION = 772
 
 -- private functions
 local function onError(protocol, message, errorCode)
@@ -57,8 +58,8 @@ local function onError(protocol, message, errorCode)
 end
 
 local function onMotd(protocol, motd)
-    G.motdNumber = tonumber(motd:sub(0, motd:find('\n')))
-    G.motdMessage = motd:sub(motd:find('\n') + 1, #motd)
+    G.motdNumber = nil
+    G.motdMessage = nil
 end
 
 local function onSessionKey(protocol, sessionKey)
@@ -183,7 +184,7 @@ function EnterGame.init()
     local clientVersion = g_settings.getInteger('client-version')
 
     if not clientVersion or clientVersion == 0 then
-        clientVersion = 860
+        clientVersion = DEFAULT_CLIENT_VERSION
     end
 
     if not port or port == 0 then
@@ -215,6 +216,11 @@ function EnterGame.init()
             installedClients[dirItem] = true
             amountInstalledClients = amountInstalledClients + 1
         end
+    end
+
+    if Servers_init and next(Servers_init) ~= nil and table.size(Servers_init) == 1 then
+        local _, valuesInit = next(Servers_init)
+        clientVersion = valuesInit.protocol or clientVersion
     end
 
     clientBox = enterGame:getChildById('clientComboBox')
@@ -829,7 +835,7 @@ function EnterGame.doLogin()
 end
 
 function EnterGame.displayMotd()
-    if not motdWindow then
+    if motdEnabled and not motdWindow and G.motdMessage then
         motdWindow = displayInfoBox(tr('Message of the day'), G.motdMessage)
         motdWindow.onOk = function()
             motdWindow = nil

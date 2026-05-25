@@ -89,7 +89,8 @@ local function walk(dir)
     end
 
     local isAutoWalking = player:isAutoWalking()
-    if isAutoWalking or player:isServerWalking() then
+    local isServerWalking = player:isServerWalking()
+    if isAutoWalking or (isServerWalking and player:isWalking()) then
         g_game.stop()
         if isAutoWalking then
             player:stopAutoWalk()

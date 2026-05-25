@@ -47,7 +47,10 @@ void ProtocolGame::sendLoginPacket(const uint32_t challengeTimestamp, const uint
 {
     const auto& msg = std::make_shared<OutputMessage>();
 
-    msg->addU8(Proto::ClientPendingGame);
+    if (g_game.getFeature(Otc::GameLoginPending))
+        msg->addU8(Proto::ClientPendingGame);
+    else
+        msg->addU8(Proto::ClientEnterGame);
     msg->addU16(g_game.getOs());
     msg->addU16(g_game.getProtocolVersion());
 

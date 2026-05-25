@@ -357,13 +357,17 @@ return {
                     end
                 end
                 -- Set native cursor mode flag
-                g_mouse.setUseNativeCursor(true)
+                if g_mouse.setUseNativeCursor then
+                    g_mouse.setUseNativeCursor(true)
+                end
                 -- Push cursor to mark as changed (prevents game from overriding)
                 g_mouse.pushCursor('window')
                 -- Then restore to native Windows cursor
                 g_window.restoreMouseCursor()
             else
-                g_mouse.setUseNativeCursor(false)
+                if g_mouse.setUseNativeCursor then
+                    g_mouse.setUseNativeCursor(false)
+                end
                 g_mouse.popCursor('window')
             end
         end

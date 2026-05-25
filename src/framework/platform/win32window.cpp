@@ -900,17 +900,48 @@ int WIN32Window::internalLoadMouseCursor(const ImagePtr& image, const Point& hot
         const int height = img->getHeight();
         const int n = width * height;
 
-        std::vector<uint32_t> iconData(n);
-        for (int i = 0; i < n; ++i) {
-            auto* const pixel = (uint8_t*)&iconData[i];
-            pixel[2] = *(img->getPixelData() + (i * 4) + 0); // R
-            pixel[1] = *(img->getPixelData() + (i * 4) + 1); // G
-            pixel[0] = *(img->getPixelData() + (i * 4) + 2); // B
-            pixel[3] = *(img->getPixelData() + (i * 4) + 3); // A
+        // Create a 32-bit DIB section so Windows preserves the per-pixel alpha
+        // channel. CreateBitmap()+CreateIconIndirect() drops alpha on most
+        // GPUs and renders the cursor as an opaque black square.
+        BITMAPV5HEADER bih{};
+        bih.bV5Size = sizeof(BITMAPV5HEADER);
+        bih.bV5Width = width;
+        bih.bV5Height = -height; // top-down
+        bih.bV5Planes = 1;
+        bih.bV5BitCount = 32;
+        bih.bV5Compression = BI_BITFIELDS;
+        bih.bV5RedMask   = 0x00FF0000;
+        bih.bV5GreenMask = 0x0000FF00;
+        bih.bV5BlueMask  = 0x000000FF;
+        bih.bV5AlphaMask = 0xFF000000;
+
+        void* dibPixels = nullptr;
+        const HDC screenDC = GetDC(nullptr);
+        const HBITMAP hbmColor = CreateDIBSection(screenDC,
+                                                  reinterpret_cast<BITMAPINFO*>(&bih),
+                                                  DIB_RGB_COLORS, &dibPixels, nullptr, 0);
+        ReleaseDC(nullptr, screenDC);
+
+        if (!hbmColor || !dibPixels) {
+            g_logger.error("Failed to allocate cursor DIB");
+            return -1;
         }
 
-        const HBITMAP hbmColor = CreateBitmap(width, height, 1, 32, &iconData[0]);
-        const HBITMAP hbmMask = CreateBitmap(width, height, 1, 1, nullptr);
+        auto* const dst = static_cast<uint8_t*>(dibPixels);
+        const uint8_t* const src = img->getPixelData();
+        for (int i = 0; i < n; ++i) {
+            // DIB expects BGRA in little-endian byte order
+            dst[i * 4 + 0] = src[i * 4 + 2]; // B
+            dst[i * 4 + 1] = src[i * 4 + 1]; // G
+            dst[i * 4 + 2] = src[i * 4 + 0]; // R
+            dst[i * 4 + 3] = src[i * 4 + 3]; // A
+        }
+
+        // The AND mask must be initialized; uninitialized memory has produced
+        // garbage masks that show as a black square on some drivers.
+        const size_t maskStride = ((width + 15) / 16) * 2; // 16-bit aligned
+        std::vector<uint8_t> maskBits(maskStride * height, 0x00);
+        const HBITMAP hbmMask = CreateBitmap(width, height, 1, 1, maskBits.data());
 
         ICONINFO ii;
         ii.fIcon = FALSE;
